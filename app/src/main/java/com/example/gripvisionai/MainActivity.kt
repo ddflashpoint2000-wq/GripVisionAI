@@ -180,17 +180,17 @@ enum class CaptureStage(val stepNumber: Int, val title: String, val prompt: Stri
     HANDLE_PICTURE(
         stepNumber = 1,
         title = "Pic 1 of 3 • Handle Butt",
-        prompt = "Align butt-cap bevel 1 at the top & take a picture of the handle."
+        prompt = "Align Bevel 1 at top & snap the handle butt."
     ),
     HAND_ON_HANDLE_PICTURE(
         stepNumber = 2,
-        title = "Pic 2 of 3 • Knuckle Bevel Match",
-        prompt = "Connect your base knuckle to the target bevel to auto-capture & move on."
+        title = "Pic 2 of 3 • Knuckle Match",
+        prompt = "Line up your base knuckle with the target bevel to auto-snap."
     ),
     FINAL_GRIP_PICTURE(
         stepNumber = 3,
-        title = "Pic 3 of 3 • Hand on Racket AI Pic",
-        prompt = "Put your hand on the racket in grip & take the picture for AI to check."
+        title = "Pic 3 of 3 • Grip Check",
+        prompt = "Hold your grip on the racket & snap for AI check."
     )
 }
 
@@ -1741,7 +1741,7 @@ fun GripPreviewScreen(
                         .clickable(onClick = onStartCapture),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xE60A0F12)),
-                    border = BorderStroke(1.2.dp, Color(0xFF25323A))
+                    border = BorderStroke(1.2.dp, Color(0xFF00FF88).copy(alpha = 0.45f))
                 ) {
                     Text(
                         text = "How to find this grip →",
@@ -1756,26 +1756,7 @@ fun GripPreviewScreen(
                 }
             }
 
-            Button(
-                onClick = onStartCapture,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF00FF88),
-                    contentColor = Color.Black
-                ),
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-            ) {
-                Text(
-                    text = "START GRIP CHECK →",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center
-                )
-            }
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
@@ -2260,11 +2241,11 @@ private fun ThreePictureCaptureScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = false,
                     onClick = onMainMenu,
@@ -2280,7 +2261,7 @@ private fun ThreePictureCaptureScreen(
             Box(
                 modifier = Modifier
                     .background(
-                        color = if (aiMode == AiAnalysisMode.ONLINE_GEMINI) Color(0xFF00E5FF) else Color(0xFF28333A),
+                        color = if (aiMode == AiAnalysisMode.ONLINE_GEMINI) Color(0xFF00E5FF) else Color(0xCC121A1E),
                         shape = CircleShape
                     )
                     .clickable { onToggleAiMode() }
@@ -2367,34 +2348,22 @@ private fun ThreePictureCaptureScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "${captureStage.title} • ${aiMode.badge}",
+                        text = captureStage.title,
                         color = Color(0xFF00E5FF),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = captureStage.prompt,
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (target.supportTargetBevel != null) {
-                            "Target: ${target.gripName} (Bottom Bevel ${target.targetBevel} + Top Bevel ${target.supportTargetBevel})"
-                        } else {
-                            "Target: ${target.gripName} (Bevel ${target.targetBevel})"
-                        },
-                        color = target.bevelColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
 
