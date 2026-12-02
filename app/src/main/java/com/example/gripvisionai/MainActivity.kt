@@ -1127,7 +1127,7 @@ fun LoadUpScreen(
     onContinue: () -> Unit
 ) {
     LaunchedEffect(Unit) {
-        delay(1800L)
+        delay(700L)
         onContinue()
     }
 
@@ -1369,72 +1369,6 @@ fun SportSelectionMenuScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 7.dp)
-                            .clickable { onSelectSport(sport) },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xDF0A0F12)),
-                        border = BorderStroke(1.2.dp, Color(0xFF25323A))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 18.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = sport.label,
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-@Composable
-fun SportSelectionMenuScreen(
-    isLeftHanded: Boolean,
-    onBackToHand: () -> Unit,
-    onSelectSport: (GripSport) -> Unit
-) {
-    val handText = if (isLeftHanded) "Left-Handed" else "Right-Handed"
-
-    FuturisticCourtBackdrop(
-        imageRes = AppBackgrounds.TennisCourt,
-        scrimAlpha = 0.65f
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "GripVision AI",
-                    color = Color(0xFF00FF88),
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = "$handText • Select Sport",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(28.dp))
-
-                GripSport.entries.forEach { sport ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
                             .padding(vertical = 8.dp)
                             .clickable { onSelectSport(sport) },
                         shape = RoundedCornerShape(20.dp),
@@ -1456,26 +1390,6 @@ fun SportSelectionMenuScreen(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                Button(
-                    onClick = onBackToHand,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xDD172026)),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-                ) {
-                    Text(
-                        text = "← Main Menu",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-    }
-}
 
                 Spacer(modifier = Modifier.height(22.dp))
 
