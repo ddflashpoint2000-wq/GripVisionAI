@@ -179,18 +179,23 @@ enum class AppFlowStep {
 enum class CaptureStage(val stepNumber: Int, val title: String, val prompt: String) {
     HANDLE_PICTURE(
         stepNumber = 1,
-        title = "Pic 1 of 3 • Handle Butt",
+        title = "Step 1 • Handle Butt",
         prompt = "Align Bevel 1 at top & snap the handle butt."
     ),
-    HAND_ON_HANDLE_PICTURE(
+    HAND_SPOT_CHECK(
         stepNumber = 2,
-        title = "Pic 2 of 3 • Knuckle Match",
-        prompt = "Line up your base knuckle with the target bevel to auto-snap."
+        title = "Step 2 • Hand & Knuckle Spot",
+        prompt = "Bring your hand into camera & line up your base knuckle with the center spot."
+    ),
+    HAND_ON_HANDLE_PICTURE(
+        stepNumber = 3,
+        title = "Step 3 • Bevel Lock",
+        prompt = "Move your base knuckle to the target bevel to auto-snap."
     ),
     FINAL_GRIP_PICTURE(
-        stepNumber = 3,
-        title = "Pic 3 of 3 • Grip Check",
-        prompt = "Hold your grip on the racket & snap for AI check."
+        stepNumber = 4,
+        title = "Step 4 • Racket & Hand Grip",
+        prompt = "Put your hand and racket together in grip & snap for AI check."
     )
 }
 
@@ -954,7 +959,7 @@ class GripHandTracker(
                     handDetected = false,
                     bothHandsDetected = false,
                     sourceEngine = engineLabel,
-                    headline = "Unclear View — Retake Pic 3",
+                    headline = "Unclear View — Retake Final Pic",
                     detail = "Offline AI could not lock onto your index base knuckle cleanly, so it refused to guess. Step back slightly or use a 3/4 angle showing both your knuckle and the butt cap, or switch to Online AI."
                 )
             }
@@ -973,7 +978,7 @@ class GripHandTracker(
                     bothHandsDetected = false,
                     sourceEngine = engineLabel,
                     headline = "Base Knuckle Not Visible",
-                    detail = "Retake Pic 3 with your index base knuckle clearly visible on the handle."
+                    detail = "Retake the final grip photo with your index base knuckle clearly visible on the handle."
                 )
 
             val detectedAnchorBevel = estimateBevelFromNormalizedPoint(
@@ -1002,7 +1007,7 @@ class GripHandTracker(
                         bothHandsDetected = false,
                         sourceEngine = engineLabel,
                         headline = "$partialScore% — Only 1 Hand Detected (Need 2H)",
-                        detail = "Bottom $handLabel knuckle is on Bevel $detectedAnchorBevel ($detectedAnchorGrip; target Bevel ${target.targetBevel}), but your top $topHandLabel hand wasn't visible. Retake Pic 3 showing both base knuckles."
+                        detail = "Bottom $handLabel knuckle is on Bevel $detectedAnchorBevel ($detectedAnchorGrip; target Bevel ${target.targetBevel}), but your top $topHandLabel hand wasn't visible. Retake the final photo showing both base knuckles."
                     )
                 } else {
                     val detectedSupportBevel = estimateBevelFromNormalizedPoint(
@@ -1071,7 +1076,7 @@ class GripHandTracker(
                 bothHandsDetected = false,
                 sourceEngine = engineLabel,
                 headline = "Could Not Analyze Photo",
-                detail = "Please retake Pic 3 with clear lighting on your hand and handle."
+                detail = "Please retake the final photo with clear lighting on your hand and handle."
             )
         }
     }
@@ -2018,11 +2023,13 @@ private fun ThreePictureCaptureScreen(
 
     val activePreviewBitmap = when (captureStage) {
         CaptureStage.HANDLE_PICTURE -> handleBitmap
+        CaptureStage.HAND_SPOT_CHECK -> null
         CaptureStage.HAND_ON_HANDLE_PICTURE -> handInGripBitmap
         CaptureStage.FINAL_GRIP_PICTURE -> finalGripBitmap
     }
 
-    val liveTrackingEnabled = captureStage != CaptureStage.HANDLE_PICTURE
+    val liveTrackingEnabled = captureStage == CaptureStage.HAND_SPOT_CHECK ||
+        captureStage == CaptureStage.HAND_ON_HANDLE_PICTURE
 
     LaunchedEffect(captureStage, isTwoHandedBackhand) {
         tracker.resetSmoothing()
@@ -2035,7 +2042,14 @@ private fun ThreePictureCaptureScreen(
         }
         tracker.onFrameCaptured = { bitmap ->
             when (captureStage) {
-                CaptureStage.HANDLE_PICTURE -> onHandleCaptured(bitmap)
+                CaptureStage.HANDLE_PICTURE -> {
+                    onHandleCaptured(bitmap)
+                    screenFlashAlpha = 0.85f
+                    onCaptureStageChange(CaptureStage.HAND_SPOT_CHECK)
+                }
+                CaptureStage.HAND_SPOT_CHECK -> {
+                    onHandInGripCaptured(bitmap)
+                }
                 CaptureStage.HAND_ON_HANDLE_PICTURE -> {
                     onHandInGripCaptured(bitmap)
                     if (autoTriggeredForStage2) {
@@ -2059,6 +2073,42 @@ private fun ThreePictureCaptureScreen(
     }
     val supportBevel: Int? = supportPoint?.let { pt: SmoothedPoint ->
         estimateBevelFromNormalizedPoint(pt, isLeftHanded)
+    }
+
+    val knuckleNearCenterSpot: Boolean = remember(handState.isHandVisible, anchorPoint) {
+        if (!handState.isHandVisible || anchorPoint == null) {
+            false
+        } else {
+            hypot(
+                (anchorPoint.x - OVERLAY_CENTER_X).toDouble(),
+                (anchorPoint.y - OVERLAY_CENTER_Y).toDouble()
+            ) <= 0.11
+        }
+    }
+
+    LaunchedEffect(captureStage, knuckleNearCenterSpot) {
+        if (captureStage != CaptureStage.HAND_SPOT_CHECK) {
+            return@LaunchedEffect
+        }
+        if (!knuckleNearCenterSpot) {
+            holdStartMs = 0L
+            holdProgress = 0f
+            return@LaunchedEffect
+        }
+        if (holdStartMs == 0L) {
+            holdStartMs = SystemClock.uptimeMillis()
+        }
+        while (captureStage == CaptureStage.HAND_SPOT_CHECK && knuckleNearCenterSpot) {
+            val elapsed = SystemClock.uptimeMillis() - holdStartMs
+            holdProgress = (elapsed.toFloat() / KNUCKLE_LOCK_MS.toFloat()).coerceIn(0f, 1f)
+            if (elapsed >= KNUCKLE_LOCK_MS) {
+                holdStartMs = 0L
+                holdProgress = 1f
+                onCaptureStageChange(CaptureStage.HAND_ON_HANDLE_PICTURE)
+                break
+            }
+            delay(35L)
+        }
     }
 
     val closenessToTarget: Float by remember(
@@ -2211,16 +2261,46 @@ private fun ThreePictureCaptureScreen(
             )
         }
 
-        ButtCapHandleOverlay(
-            targetBevel = target.targetBevel,
-            supportTargetBevel = target.supportTargetBevel,
-            targetColor = target.bevelColor,
-            isLeftHanded = isLeftHanded,
-            showSilhouette = (captureStage == CaptureStage.HANDLE_PICTURE && handleBitmap == null),
-            proximityCloseness = closenessToTarget
-        )
+        when (captureStage) {
+            CaptureStage.HANDLE_PICTURE -> {
+                ButtCapHandleOverlay(
+                    targetBevel = target.targetBevel,
+                    supportTargetBevel = target.supportTargetBevel,
+                    targetColor = target.bevelColor,
+                    isLeftHanded = isLeftHanded,
+                    showSilhouette = handleBitmap == null,
+                    proximityCloseness = 0f
+                )
+            }
+            CaptureStage.HAND_SPOT_CHECK -> {
+                CenterHandKnuckleGuideOverlay(
+                    spotColor = target.bevelColor,
+                    knuckleLocked = knuckleNearCenterSpot
+                )
+            }
+            CaptureStage.HAND_ON_HANDLE_PICTURE -> {
+                ButtCapHandleOverlay(
+                    targetBevel = target.targetBevel,
+                    supportTargetBevel = target.supportTargetBevel,
+                    targetColor = target.bevelColor,
+                    isLeftHanded = isLeftHanded,
+                    showSilhouette = false,
+                    proximityCloseness = closenessToTarget
+                )
+            }
+            CaptureStage.FINAL_GRIP_PICTURE -> {
+                ButtCapHandleOverlay(
+                    targetBevel = target.targetBevel,
+                    supportTargetBevel = target.supportTargetBevel,
+                    targetColor = target.bevelColor,
+                    isLeftHanded = isLeftHanded,
+                    showSilhouette = false,
+                    proximityCloseness = 0f
+                )
+            }
+        }
 
-        if (captureStage != CaptureStage.HANDLE_PICTURE && handState.isHandVisible && activePreviewBitmap == null) {
+        if (liveTrackingEnabled && handState.isHandVisible && activePreviewBitmap == null) {
             BaseKnuckleSpotOverlay(
                 hands = handState.hands,
                 isLeftHanded = isLeftHanded,
@@ -2277,24 +2357,33 @@ private fun ThreePictureCaptureScreen(
             }
         }
 
-        if (captureStage != CaptureStage.HANDLE_PICTURE) {
+        if (captureStage == CaptureStage.HAND_SPOT_CHECK || captureStage == CaptureStage.HAND_ON_HANDLE_PICTURE) {
+            val statusText = if (captureStage == CaptureStage.HAND_SPOT_CHECK) {
+                if (handState.isHandVisible) {
+                    "Knuckle found • Move to center spot"
+                } else {
+                    "Bring your hand into camera"
+                }
+            } else {
+                val b1 = anchorBevel?.toString() ?: "--"
+                if (isTwoHandedBackhand) {
+                    val b2 = supportBevel?.toString() ?: "--"
+                    "Bevel $b1 (Tgt ${target.targetBevel}) • Top B$b2"
+                } else {
+                    "Knuckle: Bevel $b1 (Target ${target.targetBevel})"
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 50.dp, start = 12.dp, end = 12.dp)
+                    .padding(top = 50.dp, start = 16.dp, end = 16.dp)
                     .background(Color(0xDD10181C), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = if (isTwoHandedBackhand) {
-                        val b1 = anchorBevel?.toString() ?: "--"
-                        val b2 = supportBevel?.toString() ?: "--"
-                        "2H Knuckles • Green: B$b1 (Tgt ${target.targetBevel}) • Cyan: B$b2 (Tgt 7)"
-                    } else {
-                        val b1 = anchorBevel?.toString() ?: "--"
-                        "Base Knuckle • Bevel $b1 (Target Bevel ${target.targetBevel})"
-                    },
+                    text = statusText,
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -2317,11 +2406,7 @@ private fun ThreePictureCaptureScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CaptureStage.entries.forEach { stage ->
-                    val done = when (stage) {
-                        CaptureStage.HANDLE_PICTURE -> handleBitmap != null
-                        CaptureStage.HAND_ON_HANDLE_PICTURE -> handInGripBitmap != null
-                        CaptureStage.FINAL_GRIP_PICTURE -> finalGripBitmap != null
-                    }
+                    val done = stage.stepNumber < captureStage.stepNumber
                     val active = stage == captureStage
                     Box(
                         modifier = Modifier
@@ -2367,7 +2452,10 @@ private fun ThreePictureCaptureScreen(
                         textAlign = TextAlign.Center
                     )
 
-                    if (captureStage == CaptureStage.HAND_ON_HANDLE_PICTURE && holdProgress > 0f) {
+                    if ((captureStage == CaptureStage.HAND_SPOT_CHECK ||
+                            captureStage == CaptureStage.HAND_ON_HANDLE_PICTURE) &&
+                        holdProgress > 0f
+                    ) {
                         Spacer(modifier = Modifier.height(8.dp))
                         LinearProgressIndicator(
                             progress = { holdProgress },
@@ -2386,62 +2474,56 @@ private fun ThreePictureCaptureScreen(
 
             when (captureStage) {
                 CaptureStage.HANDLE_PICTURE -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                if (handleBitmap == null) {
-                                    tracker.captureNextFrame = true
-                                } else {
-                                    onHandleCaptured(null)
-                                }
-                            },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = if (handleBitmap == null) "TAKE PIC 1" else "RETAKE PIC 1",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Button(
+                        onClick = { tracker.captureNextFrame = true },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF00FF88),
+                            contentColor = Color.Black
+                        ),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 11.dp)
+                    ) {
+                        Text(
+                            text = "SNAP HANDLE →",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
 
-                        if (handleBitmap != null) {
-                            Button(
-                                onClick = { onCaptureStageChange(CaptureStage.HAND_ON_HANDLE_PICTURE) },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF00FF88),
-                                    contentColor = Color.Black
-                                ),
-                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
-                            ) {
-                                Text(
-                                    text = "NEXT: KNUCKLE MATCH →",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                CaptureStage.HAND_SPOT_CHECK -> {
+                    Button(
+                        onClick = { onCaptureStageChange(CaptureStage.HAND_ON_HANDLE_PICTURE) },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF00FF88),
+                            contentColor = Color.Black
+                        ),
+                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp)
+                    ) {
+                        Text(
+                            text = "CONTINUE TO BEVEL →",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
 
                 CaptureStage.HAND_ON_HANDLE_PICTURE -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                autoTriggeredForStage2 = true
-                                screenFlashAlpha = 0.85f
-                                tracker.captureNextFrame = true
-                            },
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = "SNAP & NEXT →",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Button(
+                        onClick = {
+                            autoTriggeredForStage2 = true
+                            screenFlashAlpha = 0.85f
+                            tracker.captureNextFrame = true
+                        },
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp)
+                    ) {
+                        Text(
+                            text = "SNAP & NEXT →",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
@@ -2459,7 +2541,7 @@ private fun ThreePictureCaptureScreen(
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
                         ) {
                             Text(
-                                text = if (finalGripBitmap == null) "TAKE AI PIC" else "RETAKE AI PIC",
+                                text = if (finalGripBitmap == null) "SNAP GRIP PIC" else "RETAKE PIC",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -2537,6 +2619,58 @@ private fun ThreePictureCaptureScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun CenterHandKnuckleGuideOverlay(
+    spotColor: Color,
+    knuckleLocked: Boolean
+) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val cx = w * OVERLAY_CENTER_X
+        val cy = h * OVERLAY_CENTER_Y
+
+        val handOutline = Path().apply {
+            moveTo(cx - 28.dp.toPx(), cy + 72.dp.toPx())
+            lineTo(cx - 32.dp.toPx(), cy - 10.dp.toPx())
+            lineTo(cx - 22.dp.toPx(), cy - 42.dp.toPx())
+            lineTo(cx - 6.dp.toPx(), cy - 46.dp.toPx())
+            lineTo(cx + 8.dp.toPx(), cy - 40.dp.toPx())
+            lineTo(cx + 22.dp.toPx(), cy - 30.dp.toPx())
+            lineTo(cx + 34.dp.toPx(), cy + 8.dp.toPx())
+            lineTo(cx + 24.dp.toPx(), cy + 72.dp.toPx())
+            close()
+        }
+
+        drawPath(
+            path = handOutline,
+            color = Color.White.copy(alpha = 0.28f),
+            style = Stroke(
+                width = 2.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+            )
+        )
+
+        val activeColor = if (knuckleLocked) Color(0xFF00FF88) else spotColor
+        drawCircle(
+            color = activeColor.copy(alpha = 0.24f),
+            radius = 24.dp.toPx(),
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = activeColor,
+            radius = 14.dp.toPx(),
+            center = Offset(cx, cy),
+            style = Stroke(width = 2.5.dp.toPx())
+        )
+        drawCircle(
+            color = activeColor,
+            radius = 5.dp.toPx(),
+            center = Offset(cx, cy)
+        )
     }
 }
 
