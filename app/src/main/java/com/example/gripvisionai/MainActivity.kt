@@ -184,12 +184,12 @@ enum class CaptureStage(val stepNumber: Int, val title: String, val prompt: Stri
     ),
     HAND_SPOT_CHECK(
         stepNumber = 2,
-        title = "Step 2 • Hand & Knuckle Spot",
+        title = "Step 2 • Bring Hand Into Camera",
         prompt = "Bring your hand into camera & line up your base knuckle with the center spot."
     ),
     HAND_ON_HANDLE_PICTURE(
         stepNumber = 3,
-        title = "Step 3 • Bevel Lock",
+        title = "Step 3 • Target Bevel",
         prompt = "Move your base knuckle to the target bevel to auto-snap."
     ),
     FINAL_GRIP_PICTURE(
