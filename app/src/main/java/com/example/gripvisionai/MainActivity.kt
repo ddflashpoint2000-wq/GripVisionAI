@@ -124,6 +124,7 @@ const val OVERLAY_HALF_W = 0.23f
 const val OVERLAY_HALF_H = 0.125f
 
 private const val KNUCKLE_LOCK_MS = 250L
+private const val SELECT_HIGHLIGHT_MS = 180L
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1145,7 +1146,8 @@ fun LoadUpScreen(
                 text = "GripVision AI",
                 color = Color(0xFF00FF88),
                 fontSize = 36.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -1205,7 +1207,8 @@ fun AiModeToggleRow(
                     text = mode.badge,
                     color = if (selected) Color.Black else Color.White,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -1238,7 +1241,8 @@ fun DominantHandSelectionScreen(
                     text = "GripVision AI",
                     color = Color(0xFF00FF88),
                     fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1276,7 +1280,8 @@ fun DominantHandSelectionScreen(
                     text = "AI Analysis Mode",
                     color = Color.LightGray,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1323,12 +1328,65 @@ private fun HandChoiceCard(
 }
 
 @Composable
+private fun CenteredSelectableOptionCard(
+    primaryText: String,
+    secondaryText: String? = null,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    verticalPadding: Int = 18
+) {
+    val activeGreen = Color(0xFF00FF88)
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = !isSelected, onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) activeGreen else Color(0xDF0A0F12)
+        ),
+        border = BorderStroke(
+            width = if (isSelected) 2.dp else 1.2.dp,
+            color = if (isSelected) activeGreen else Color(0xFF25323A)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = verticalPadding.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = primaryText,
+                color = if (isSelected) Color.Black else Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+            if (secondaryText != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = secondaryText,
+                    color = if (isSelected) Color.Black else Color(0xFF00E5FF),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun SportSelectionMenuScreen(
     isLeftHanded: Boolean,
     onBackToHand: () -> Unit,
     onSelectSport: (GripSport) -> Unit
 ) {
     val handText = if (isLeftHanded) "Left-Handed" else "Right-Handed"
+    val coroutineScope = rememberCoroutineScope()
+    var pendingSport by remember { mutableStateOf<GripSport?>(null) }
 
     FuturisticCourtBackdrop(
         imageRes = AppBackgrounds.TennisCourt,
@@ -1350,7 +1408,8 @@ fun SportSelectionMenuScreen(
                     text = "GripVision AI",
                     color = Color(0xFF00FF88),
                     fontSize = 30.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1366,29 +1425,22 @@ fun SportSelectionMenuScreen(
                 Spacer(modifier = Modifier.height(28.dp))
 
                 GripSport.entries.forEach { sport ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                            .clickable { onSelectSport(sport) },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xDF0A0F12)),
-                        border = BorderStroke(1.2.dp, Color(0xFF25323A))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 22.dp, vertical = 22.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Text(
-                                text = sport.label,
-                                color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
+                    CenteredSelectableOptionCard(
+                        primaryText = sport.label,
+                        isSelected = pendingSport == sport,
+                        verticalPadding = 22,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        onClick = {
+                            if (pendingSport == null) {
+                                pendingSport = sport
+                                coroutineScope.launch {
+                                    delay(SELECT_HIGHLIGHT_MS)
+                                    onSelectSport(sport)
+                                    pendingSport = null
+                                }
+                            }
                         }
-                    }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -1403,7 +1455,8 @@ fun SportSelectionMenuScreen(
                         text = "← Main Menu",
                         color = Color.White,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -1422,6 +1475,8 @@ fun StrokeSelectionScreen(
     onMainMenu: () -> Unit
 ) {
     val strokes = remember(sport) { getStrokesFor(sport) }
+    val coroutineScope = rememberCoroutineScope()
+    var pendingStroke by remember { mutableStateOf<StrokeType?>(null) }
 
     FuturisticCourtBackdrop(
         imageRes = AppBackgrounds.forSport(sport),
@@ -1457,49 +1512,38 @@ fun StrokeSelectionScreen(
                     text = sport.label,
                     color = Color(0xFF00FF88),
                     fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
                 )
                 Text(
                     text = "${if (isLeftHanded) "Left-Handed" else "Right-Handed"} • Select Stroke",
                     color = Color.White,
                     fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 strokes.forEach { stroke ->
                     val extraLabel = if (stroke == StrokeType.BACKHAND) " (${backhandStyle.label})" else ""
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 5.dp)
-                            .clickable { onSelectStroke(stroke) },
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xDF0A0F12)),
-                        border = BorderStroke(1.2.dp, Color(0xFF25323A))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${stroke.label.uppercase()}$extraLabel",
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = "Shots →",
-                                color = Color(0xFF00E5FF),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                    CenteredSelectableOptionCard(
+                        primaryText = "${stroke.label.uppercase()}$extraLabel",
+                        secondaryText = "Shots →",
+                        isSelected = pendingStroke == stroke,
+                        verticalPadding = 15,
+                        modifier = Modifier.padding(vertical = 5.dp),
+                        onClick = {
+                            if (pendingStroke == null) {
+                                pendingStroke = stroke
+                                coroutineScope.launch {
+                                    delay(SELECT_HIGHLIGHT_MS)
+                                    onSelectStroke(stroke)
+                                    pendingStroke = null
+                                }
+                            }
                         }
-                    }
+                    )
                 }
             }
 
@@ -1526,7 +1570,8 @@ fun StrokeSelectionScreen(
                             text = if (style == BackhandStyle.ONE_HANDED) "Backhand: 1H" else "Backhand: 2H",
                             color = if (selected) Color.Black else Color.White,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -1545,6 +1590,8 @@ fun ShotSelectionScreen(
     onMainMenu: () -> Unit
 ) {
     val shots = remember(sport, stroke) { getShotsFor(sport, stroke) }
+    val coroutineScope = rememberCoroutineScope()
+    var pendingShot by remember { mutableStateOf<String?>(null) }
 
     FuturisticCourtBackdrop(
         imageRes = AppBackgrounds.forSport(sport),
@@ -1583,42 +1630,30 @@ fun ShotSelectionScreen(
                 text = "${if (isLeftHanded) "Left-Handed" else "Right-Handed"} • Select Shot",
                 color = Color.White,
                 fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
             shots.forEach { shot ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                        .clickable { onSelectShot(shot) },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xDF0A0F12)),
-                    border = BorderStroke(1.2.dp, Color(0xFF25323A))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 15.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = shot.uppercase(),
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "Grip →",
-                            color = Color(0xFF00FF88),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                CenteredSelectableOptionCard(
+                    primaryText = shot.uppercase(),
+                    secondaryText = "Grip →",
+                    isSelected = pendingShot == shot,
+                    verticalPadding = 15,
+                    modifier = Modifier.padding(vertical = 5.dp),
+                    onClick = {
+                        if (pendingShot == null) {
+                            pendingShot = shot
+                            coroutineScope.launch {
+                                delay(SELECT_HIGHLIGHT_MS)
+                                onSelectShot(shot)
+                                pendingShot = null
+                            }
+                        }
                     }
-                }
+                )
             }
         }
     }
@@ -1716,13 +1751,19 @@ fun GripPreviewScreen(
                     colors = CardDefaults.cardColors(containerColor = Color(0xE60A0F12)),
                     border = BorderStroke(1.2.dp, Color(0xFF25323A))
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(
                             text = target.shortInstruction,
                             color = Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 19.sp
+                            lineHeight = 19.sp,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -1731,14 +1772,16 @@ fun GripPreviewScreen(
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
                             maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "1. Take pic of handle butt (Bevel 1 at top)\n2. Match base knuckle to Bevel ${target.targetBevel} to auto-capture & move on\n3. Take AI pic with hand on racket",
                             color = Color(0xFF00E5FF),
                             fontSize = 12.sp,
-                            lineHeight = 16.sp
+                            lineHeight = 16.sp,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -1773,7 +1816,8 @@ fun GripPreviewScreen(
                         text = "START GRIP CHECK →",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
@@ -2321,7 +2365,8 @@ private fun ThreePictureCaptureScreen(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -2366,19 +2411,26 @@ private fun ThreePictureCaptureScreen(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xE6121A1E))
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = "${captureStage.title} • ${aiMode.badge}",
                         color = Color(0xFF00E5FF),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = captureStage.prompt,
                         color = Color.White,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -2389,7 +2441,8 @@ private fun ThreePictureCaptureScreen(
                         },
                         color = target.bevelColor,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
                     )
 
                     if (captureStage == CaptureStage.HAND_ON_HANDLE_PICTURE && holdProgress > 0f) {
@@ -2652,7 +2705,8 @@ fun AiGripResultScreen(
                     text = result.sourceEngine,
                     color = Color(0xFF00E5FF),
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -2687,19 +2741,26 @@ fun AiGripResultScreen(
                     colors = CardDefaults.cardColors(containerColor = Color(0xE60A0F12)),
                     border = BorderStroke(1.2.dp, Color(0xFF25323A))
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(
                             text = result.detail,
                             color = Color.White,
                             fontSize = 13.sp,
-                            lineHeight = 18.sp
+                            lineHeight = 18.sp,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = target.fullGripInfo,
                             color = Color.LightGray,
                             fontSize = 12.sp,
-                            lineHeight = 17.sp
+                            lineHeight = 17.sp,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
