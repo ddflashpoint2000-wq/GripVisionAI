@@ -1330,7 +1330,6 @@ private fun HandChoiceCard(
 @Composable
 private fun CenteredSelectableOptionCard(
     primaryText: String,
-    secondaryText: String? = null,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1350,30 +1349,21 @@ private fun CenteredSelectableOptionCard(
             color = if (isSelected) activeGreen else Color(0xFF25323A)
         )
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = verticalPadding.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = primaryText,
                 color = if (isSelected) Color.Black else Color.White,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            if (secondaryText != null) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = secondaryText,
-                    color = if (isSelected) Color.Black else Color(0xFF00E5FF),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-            }
         }
     }
 }
@@ -1486,7 +1476,7 @@ fun StrokeSelectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -1506,33 +1496,32 @@ fun StrokeSelectionScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = sport.label,
                     color = Color(0xFF00FF88),
-                    fontSize = 28.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = "${if (isLeftHanded) "Left-Handed" else "Right-Handed"} • Select Stroke",
                     color = Color.White,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 strokes.forEach { stroke ->
                     val extraLabel = if (stroke == StrokeType.BACKHAND) " (${backhandStyle.label})" else ""
                     CenteredSelectableOptionCard(
                         primaryText = "${stroke.label.uppercase()}$extraLabel",
-                        secondaryText = "Shots →",
                         isSelected = pendingStroke == stroke,
-                        verticalPadding = 15,
-                        modifier = Modifier.padding(vertical = 5.dp),
+                        verticalPadding = 13,
+                        modifier = Modifier.padding(vertical = 4.dp),
                         onClick = {
                             if (pendingStroke == null) {
                                 pendingStroke = stroke
@@ -1550,7 +1539,7 @@ fun StrokeSelectionScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 6.dp),
+                    .padding(top = 6.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 BackhandStyle.entries.forEach { style ->
@@ -1558,7 +1547,7 @@ fun StrokeSelectionScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .height(40.dp)
                             .background(
                                 color = if (selected) Color(0xFFFFD740) else Color(0xCC121A1E),
                                 shape = RoundedCornerShape(14.dp)
@@ -1601,7 +1590,7 @@ fun ShotSelectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -1617,12 +1606,12 @@ fun ShotSelectionScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = "${sport.label} • ${stroke.label}",
                 color = Color(0xFF00FF88),
-                fontSize = 23.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center
             )
@@ -1634,15 +1623,14 @@ fun ShotSelectionScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             shots.forEach { shot ->
                 CenteredSelectableOptionCard(
                     primaryText = shot.uppercase(),
-                    secondaryText = "Grip →",
                     isSelected = pendingShot == shot,
-                    verticalPadding = 15,
-                    modifier = Modifier.padding(vertical = 5.dp),
+                    verticalPadding = 14,
+                    modifier = Modifier.padding(vertical = 4.dp),
                     onClick = {
                         if (pendingShot == null) {
                             pendingShot = shot
