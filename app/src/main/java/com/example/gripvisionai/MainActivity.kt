@@ -2275,6 +2275,7 @@ private fun ThreePictureCaptureScreen(
             CaptureStage.HAND_SPOT_CHECK -> {
                 CenterHandKnuckleGuideOverlay(
                     spotColor = target.bevelColor,
+                    isLeftHanded = isLeftHanded,
                     knuckleLocked = knuckleNearCenterSpot
                 )
             }
@@ -2358,11 +2359,12 @@ private fun ThreePictureCaptureScreen(
         }
 
         if (captureStage == CaptureStage.HAND_SPOT_CHECK || captureStage == CaptureStage.HAND_ON_HANDLE_PICTURE) {
+            val dominantLabel = if (isLeftHanded) "Left Hand" else "Right Hand"
             val statusText = if (captureStage == CaptureStage.HAND_SPOT_CHECK) {
                 if (handState.isHandVisible) {
-                    "Knuckle found • Move to center spot"
+                    "$dominantLabel Base Knuckle • Center Spot"
                 } else {
-                    "Bring your hand into camera"
+                    "$dominantLabel Base Knuckle Guide"
                 }
             } else {
                 val b1 = anchorBevel?.toString() ?: "--"
@@ -2625,50 +2627,124 @@ private fun ThreePictureCaptureScreen(
 @Composable
 fun CenterHandKnuckleGuideOverlay(
     spotColor: Color,
+    isLeftHanded: Boolean,
     knuckleLocked: Boolean
 ) {
+    val flashTransition = rememberInfiniteTransition(label = "baseKnuckleFlash")
+    val flashAlpha by flashTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "knuckleFlashAlpha"
+    )
+    val flashScale by flashTransition.animateFloat(
+        initialValue = 0.90f,
+        targetValue = 1.24f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "knuckleFlashScale"
+    )
+
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         val cx = w * OVERLAY_CENTER_X
         val cy = h * OVERLAY_CENTER_Y
 
+        val dir = if (isLeftHanded) -1f else 1f
+        val palmHalfW = 36.dp.toPx()
         val handOutline = Path().apply {
-            moveTo(cx - 28.dp.toPx(), cy + 72.dp.toPx())
-            lineTo(cx - 32.dp.toPx(), cy - 10.dp.toPx())
-            lineTo(cx - 22.dp.toPx(), cy - 42.dp.toPx())
-            lineTo(cx - 6.dp.toPx(), cy - 46.dp.toPx())
-            lineTo(cx + 8.dp.toPx(), cy - 40.dp.toPx())
-            lineTo(cx + 22.dp.toPx(), cy - 30.dp.toPx())
-            lineTo(cx + 34.dp.toPx(), cy + 8.dp.toPx())
-            lineTo(cx + 24.dp.toPx(), cy + 72.dp.toPx())
+            moveTo(cx - palmHalfW * 0.78f, cy + 92.dp.toPx())
+            cubicTo(
+                cx - palmHalfW * 0.95f, cy + 56.dp.toPx(),
+                cx - palmHalfW, cy + 20.dp.toPx(),
+                cx - palmHalfW * 0.92f, cy - 12.dp.toPx()
+            )
+            if (!isLeftHanded) {
+                lineTo(cx - palmHalfW * 1.32f, cy + 16.dp.toPx())
+                cubicTo(
+                    cx - palmHalfW * 1.52f, cy + 12.dp.toPx(),
+                    cx - palmHalfW * 1.48f, cy - 12.dp.toPx(),
+                    cx - palmHalfW * 0.85f, cy - 28.dp.toPx()
+                )
+            } else {
+                lineTo(cx - palmHalfW * 0.85f, cy - 34.dp.toPx())
+            }
+
+            val fingerTopY = cy - 72.dp.toPx()
+            val fingerSpan = palmHalfW * 1.85f
+            val startX = cx - palmHalfW * 0.90f
+            val stepX = fingerSpan / 4f
+
+            for (i in 0 until 4) {
+                val fBaseX = startX + i * stepX
+                val peakLift = when (i) {
+                    1 -> 8.dp.toPx()
+                    0, 2 -> 2.dp.toPx()
+                    else -> -12.dp.toPx()
+                }
+                val fPeakY = fingerTopY - peakLift
+                val fTipX = fBaseX + (stepX * 0.5f) + (dir * 3.dp.toPx())
+
+                quadraticTo(
+                    fBaseX + (stepX * 0.15f), fPeakY,
+                    fTipX, fPeakY
+                )
+                quadraticTo(
+                    fBaseX + (stepX * 0.85f), fPeakY,
+                    fBaseX + stepX, cy - 24.dp.toPx()
+                )
+            }
+
+            if (isLeftHanded) {
+                cubicTo(
+                    cx + palmHalfW * 1.45f, cy - 12.dp.toPx(),
+                    cx + palmHalfW * 1.52f, cy + 12.dp.toPx(),
+                    cx + palmHalfW * 1.32f, cy + 18.dp.toPx()
+                )
+                lineTo(cx + palmHalfW * 0.92f, cy - 6.dp.toPx())
+            }
+
+            cubicTo(
+                cx + palmHalfW, cy + 20.dp.toPx(),
+                cx + palmHalfW * 0.95f, cy + 56.dp.toPx(),
+                cx + palmHalfW * 0.78f, cy + 92.dp.toPx()
+            )
             close()
         }
 
         drawPath(
             path = handOutline,
-            color = Color.White.copy(alpha = 0.28f),
+            color = Color.White.copy(alpha = 0.42f),
             style = Stroke(
-                width = 2.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                width = 2.4.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
             )
         )
 
         val activeColor = if (knuckleLocked) Color(0xFF00FF88) else spotColor
+        val effectiveAlpha = if (knuckleLocked) 1f else flashAlpha
+        val effectiveScale = if (knuckleLocked) 1.15f else flashScale
+
         drawCircle(
-            color = activeColor.copy(alpha = 0.24f),
-            radius = 24.dp.toPx(),
+            color = activeColor.copy(alpha = (0.34f * effectiveAlpha).coerceIn(0.1f, 0.65f)),
+            radius = 28.dp.toPx() * effectiveScale,
             center = Offset(cx, cy)
         )
         drawCircle(
-            color = activeColor,
-            radius = 14.dp.toPx(),
+            color = activeColor.copy(alpha = effectiveAlpha),
+            radius = 15.dp.toPx() * effectiveScale,
             center = Offset(cx, cy),
-            style = Stroke(width = 2.5.dp.toPx())
+            style = Stroke(width = 2.8.dp.toPx())
         )
         drawCircle(
-            color = activeColor,
-            radius = 5.dp.toPx(),
+            color = Color.White.copy(alpha = effectiveAlpha),
+            radius = 5.5.dp.toPx(),
             center = Offset(cx, cy)
         )
     }
@@ -2987,6 +3063,26 @@ fun BaseKnuckleSpotOverlay(
 ) {
     if (hands.isEmpty()) return
 
+    val pulseTransition = rememberInfiniteTransition(label = "liveKnucklePulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "liveKnuckleScale"
+    )
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "liveKnuckleAlpha"
+    )
+
     val pair: HandPair = resolveHandPair(hands, isLeftHanded)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -3005,31 +3101,34 @@ fun BaseKnuckleSpotOverlay(
                 else -> SUPPORT_HAND_COLOR
             }
 
+            val scale = if (isAnchor) pulseScale else 1f
+            val alpha = if (isAnchor) pulseAlpha else 0.9f
+
             drawCircle(
-                color = spotColor.copy(alpha = 0.28f),
-                radius = 22.dp.toPx(),
+                color = spotColor.copy(alpha = (0.30f * alpha).coerceIn(0.1f, 0.6f)),
+                radius = 24.dp.toPx() * scale,
                 center = knucklePoint
             )
             drawCircle(
-                color = spotColor.copy(alpha = 0.95f),
-                radius = 22.dp.toPx(),
+                color = spotColor.copy(alpha = alpha),
+                radius = 22.dp.toPx() * scale,
                 center = knucklePoint,
-                style = Stroke(width = 2.dp.toPx())
+                style = Stroke(width = 2.2.dp.toPx())
             )
             drawCircle(
-                color = spotColor,
+                color = spotColor.copy(alpha = alpha),
                 radius = 10.5.dp.toPx(),
                 center = knucklePoint
             )
             drawCircle(
-                color = Color.White,
+                color = Color.White.copy(alpha = alpha),
                 radius = 10.5.dp.toPx(),
                 center = knucklePoint,
                 style = Stroke(width = 2.dp.toPx())
             )
             drawCircle(
                 color = Color.White,
-                radius = 3.dp.toPx(),
+                radius = 3.5.dp.toPx(),
                 center = knucklePoint
             )
         }
