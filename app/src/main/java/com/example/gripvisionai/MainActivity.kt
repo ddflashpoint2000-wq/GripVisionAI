@@ -1653,8 +1653,6 @@ fun GripPreviewScreen(
     stroke: StrokeType,
     shotName: String,
     target: GripTarget,
-    aiMode: AiAnalysisMode,
-    onSelectAiMode: (AiAnalysisMode) -> Unit,
     onStartCapture: () -> Unit,
     onBackToShot: () -> Unit,
     onMainMenu: () -> Unit
@@ -1705,7 +1703,7 @@ fun GripPreviewScreen(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
                     text = target.gripName,
@@ -1715,7 +1713,7 @@ fun GripPreviewScreen(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Box(
                     modifier = Modifier
@@ -1735,20 +1733,21 @@ fun GripPreviewScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onStartCapture),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xE60A0F12)),
                     border = BorderStroke(1.2.dp, Color(0xFF25323A))
                 ) {
                     Text(
-                        text = target.shortInstruction,
-                        color = Color.White,
+                        text = "How to find this grip →",
+                        color = Color(0xFF00FF88),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        lineHeight = 22.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1757,37 +1756,25 @@ fun GripPreviewScreen(
                 }
             }
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Button(
+                onClick = onStartCapture,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF00FF88),
+                    contentColor = Color.Black
+                ),
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
             ) {
-                AiModeToggleRow(
-                    aiMode = aiMode,
-                    onSelectAiMode = onSelectAiMode
+                Text(
+                    text = "START GRIP CHECK →",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Button(
-                    onClick = onStartCapture,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF00FF88),
-                        contentColor = Color.Black
-                    ),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-                ) {
-                    Text(
-                        text = "START GRIP CHECK →",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center
-                    )
-                }
             }
         }
     }
@@ -1900,8 +1887,6 @@ fun GripVisionApp() {
                 stroke = selectedStroke,
                 shotName = selectedShot,
                 target = currentTarget,
-                aiMode = aiMode,
-                onSelectAiMode = { aiMode = it },
                 onStartCapture = {
                     resetCaptures()
                     flowStep = AppFlowStep.CAMERA_CAPTURE
