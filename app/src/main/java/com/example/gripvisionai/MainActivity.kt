@@ -1659,10 +1659,10 @@ fun GripPreviewScreen(
     onBackToShot: () -> Unit,
     onMainMenu: () -> Unit
 ) {
-    val bevelSummary = if (target.supportTargetBevel != null) {
-        "Bevel ${target.targetBevel} (Bottom) + Bevel ${target.supportTargetBevel} (Top)"
+    val bevelBadgeText = if (target.supportTargetBevel != null) {
+        "BEVEL ${target.targetBevel} + ${target.supportTargetBevel}"
     } else {
-        "Bevel ${target.targetBevel}"
+        "BEVEL ${target.targetBevel}"
     }
 
     FuturisticCourtBackdrop(
@@ -1673,65 +1673,69 @@ fun GripPreviewScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                OutlinedButton(onClick = onBackToShot, shape = CircleShape) {
+                    Text("← Shot", color = Color.White, fontSize = 12.sp, maxLines = 1)
+                }
+                OutlinedButton(onClick = onMainMenu, shape = CircleShape) {
+                    Text("Main Menu", color = Color(0xFF00FF88), fontSize = 12.sp, maxLines = 1)
+                }
+            }
+
             Column(
                 modifier = Modifier
-                    .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    OutlinedButton(onClick = onBackToShot, shape = CircleShape) {
-                        Text("← Shot", color = Color.White, fontSize = 12.sp, maxLines = 1)
-                    }
-                    OutlinedButton(onClick = onMainMenu, shape = CircleShape) {
-                        Text("Main Menu", color = Color(0xFF00FF88), fontSize = 12.sp, maxLines = 1)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
                 Text(
-                    text = "${sport.label} • ${stroke.label} • $shotName",
+                    text = "${sport.label} • ${stroke.label.uppercase()} • ${shotName.uppercase()}",
                     color = Color.LightGray,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = target.gripName,
-                    color = target.bevelColor,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Text(
-                    text = bevelSummary,
-                    color = Color.White,
-                    fontSize = 16.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = target.gripName,
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = target.bevelColor,
+                            shape = CircleShape
+                        )
+                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = bevelBadgeText,
+                        color = Color.Black,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -1739,43 +1743,19 @@ fun GripPreviewScreen(
                     colors = CardDefaults.cardColors(containerColor = Color(0xE60A0F12)),
                     border = BorderStroke(1.2.dp, Color(0xFF25323A))
                 ) {
-                    Column(
+                    Text(
+                        text = target.shortInstruction,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 22.sp,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = target.shortInstruction,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 19.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = target.fullGripInfo,
-                            color = Color.LightGray,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "1. Take pic of handle butt (Bevel 1 at top)\n2. Match base knuckle to Bevel ${target.targetBevel} to auto-capture & move on\n3. Take AI pic with hand on racket",
-                            color = Color(0xFF00E5FF),
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                            .padding(horizontal = 18.dp, vertical = 20.dp)
+                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1792,7 +1772,7 @@ fun GripPreviewScreen(
                     onClick = onStartCapture,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(50.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF00FF88),
                         contentColor = Color.Black
