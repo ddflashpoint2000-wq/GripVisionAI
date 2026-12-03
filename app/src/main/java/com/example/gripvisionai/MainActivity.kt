@@ -95,6 +95,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -103,7 +104,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
@@ -2728,77 +2728,6 @@ fun CenterHandKnuckleGuideOverlay(
         val h = size.height
         val cx = w * OVERLAY_CENTER_X
         val cy = h * OVERLAY_CENTER_Y
-
-        val dir = if (isLeftHanded) -1f else 1f
-        val palmHalfW = 36.dp.toPx()
-        val handOutline = Path().apply {
-            moveTo(cx - palmHalfW * 0.78f, cy + 92.dp.toPx())
-            cubicTo(
-                cx - palmHalfW * 0.95f, cy + 56.dp.toPx(),
-                cx - palmHalfW, cy + 20.dp.toPx(),
-                cx - palmHalfW * 0.92f, cy - 12.dp.toPx()
-            )
-            if (!isLeftHanded) {
-                lineTo(cx - palmHalfW * 1.32f, cy + 16.dp.toPx())
-                cubicTo(
-                    cx - palmHalfW * 1.52f, cy + 12.dp.toPx(),
-                    cx - palmHalfW * 1.48f, cy - 12.dp.toPx(),
-                    cx - palmHalfW * 0.85f, cy - 28.dp.toPx()
-                )
-            } else {
-                lineTo(cx - palmHalfW * 0.85f, cy - 34.dp.toPx())
-            }
-
-            val fingerTopY = cy - 72.dp.toPx()
-            val fingerSpan = palmHalfW * 1.85f
-            val startX = cx - palmHalfW * 0.90f
-            val stepX = fingerSpan / 4f
-
-            for (i in 0 until 4) {
-                val fBaseX = startX + i * stepX
-                val peakLift = when (i) {
-                    1 -> 8.dp.toPx()
-                    0, 2 -> 2.dp.toPx()
-                    else -> -12.dp.toPx()
-                }
-                val fPeakY = fingerTopY - peakLift
-                val fTipX = fBaseX + (stepX * 0.5f) + (dir * 3.dp.toPx())
-
-                quadraticBezierTo(
-                    fBaseX + (stepX * 0.15f), fPeakY,
-                    fTipX, fPeakY
-                )
-                quadraticBezierTo(
-                    fBaseX + (stepX * 0.85f), fPeakY,
-                    fBaseX + stepX, cy - 24.dp.toPx()
-                )
-            }
-
-            if (isLeftHanded) {
-                cubicTo(
-                    cx + palmHalfW * 1.45f, cy - 12.dp.toPx(),
-                    cx + palmHalfW * 1.52f, cy + 12.dp.toPx(),
-                    cx + palmHalfW * 1.32f, cy + 18.dp.toPx()
-                )
-                lineTo(cx + palmHalfW * 0.92f, cy - 6.dp.toPx())
-            }
-
-            cubicTo(
-                cx + palmHalfW, cy + 20.dp.toPx(),
-                cx + palmHalfW * 0.95f, cy + 56.dp.toPx(),
-                cx + palmHalfW * 0.78f, cy + 92.dp.toPx()
-            )
-            close()
-        }
-
-        drawPath(
-            path = handOutline,
-            color = Color.White.copy(alpha = 0.42f),
-            style = Stroke(
-                width = 2.4.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-            )
-        )
 
         val activeColor = if (knuckleLocked) Color(0xFF00FF88) else spotColor
         val centerOffset = Offset(cx, cy)
