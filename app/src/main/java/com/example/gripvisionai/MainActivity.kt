@@ -13,8 +13,12 @@ import android.graphics.Matrix
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Rect
 import android.graphics.YuvImage
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -78,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -86,8 +91,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -123,8 +130,9 @@ const val OVERLAY_CENTER_Y = 0.37f
 const val OVERLAY_HALF_W = 0.23f
 const val OVERLAY_HALF_H = 0.125f
 
-private const val KNUCKLE_LOCK_MS = 250L
+private const val KNUCKLE_LOCK_MS = 1800L
 private const val SELECT_HIGHLIGHT_MS = 180L
+private const val LOAD_UP_DURATION_MS = 6700L
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -185,7 +193,7 @@ enum class CaptureStage(val stepNumber: Int, val title: String, val prompt: Stri
     HAND_SPOT_CHECK(
         stepNumber = 2,
         title = "Step 2 • Bring Hand Into Camera",
-        prompt = "Bring your hand into camera & line up your base knuckle with the center spot."
+        prompt = "Hold your base knuckle in the center dock as it pulses closer."
     ),
     HAND_ON_HANDLE_PICTURE(
         stepNumber = 3,
@@ -245,6 +253,31 @@ object AppBackgrounds {
         GripSport.TENNIS -> TennisCourt
         GripSport.PADEL -> PadelCourt
         GripSport.PICKLEBALL -> PickleballCourt
+    }
+}
+
+private fun triggerVibrationPulse(context: Context, durationMs: Long = 35L, amplitude: Int = 140) {
+    try {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            manager?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+        if (vibrator?.hasVibrator() == true) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = VibrationEffect.createOneShot(
+                    durationMs,
+                    amplitude.coerceIn(1, 255)
+                )
+                vibrator.vibrate(effect)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(durationMs)
+            }
+        }
+    } catch (_: Exception) {
     }
 }
 
@@ -1133,7 +1166,7 @@ fun LoadUpScreen(
     onContinue: () -> Unit
 ) {
     LaunchedEffect(Unit) {
-        delay(700L)
+        delay(LOAD_UP_DURATION_MS)
         onContinue()
     }
 
@@ -1975,6 +2008,7 @@ private fun ThreePictureCaptureScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
 
     var isCheckingWithAi by remember { mutableStateOf(false) }
     var handState by remember { mutableStateOf(HandTrackingState()) }
@@ -2075,14 +2109,30 @@ private fun ThreePictureCaptureScreen(
         estimateBevelFromNormalizedPoint(pt, isLeftHanded)
     }
 
-    val knuckleNearCenterSpot: Boolean = remember(handState.isHandVisible, anchorPoint) {
+    // 0f = far away, 1f = right on the center spot
+    val centerProximity: Float = remember(handState.isHandVisible, anchorPoint) {
         if (!handState.isHandVisible || anchorPoint == null) {
-            false
+            0f
         } else {
-            hypot(
+            val dist = hypot(
                 (anchorPoint.x - OVERLAY_CENTER_X).toDouble(),
                 (anchorPoint.y - OVERLAY_CENTER_Y).toDouble()
-            ) <= 0.11
+            ).toFloat()
+            (1f - (dist / 0.34f)).coerceIn(0f, 1f)
+        }
+    }
+
+    val knuckleNearCenterSpot: Boolean = centerProximity >= 0.72f
+
+    // Haptic feedback when hand is detected or gets closer to the center spot
+    LaunchedEffect(captureStage, handState.isHandVisible, knuckleNearCenterSpot) {
+        if (captureStage == CaptureStage.HAND_SPOT_CHECK && handState.isHandVisible) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            triggerVibrationPulse(
+                context = context,
+                durationMs = if (knuckleNearCenterSpot) 55L else 25L,
+                amplitude = if (knuckleNearCenterSpot) 190 else 110
+            )
         }
     }
 
@@ -2104,6 +2154,8 @@ private fun ThreePictureCaptureScreen(
             if (elapsed >= KNUCKLE_LOCK_MS) {
                 holdStartMs = 0L
                 holdProgress = 1f
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                triggerVibrationPulse(context = context, durationMs = 95L, amplitude = 230)
                 onCaptureStageChange(CaptureStage.HAND_ON_HANDLE_PICTURE)
                 break
             }
@@ -2188,6 +2240,7 @@ private fun ThreePictureCaptureScreen(
                 autoTriggeredForStage2 = true
                 holdStartMs = 0L
                 holdProgress = 1f
+                triggerVibrationPulse(context = context, durationMs = 80L, amplitude = 210)
                 screenFlashAlpha = 0.85f
                 tracker.captureNextFrame = true
                 break
@@ -2276,7 +2329,10 @@ private fun ThreePictureCaptureScreen(
                 CenterHandKnuckleGuideOverlay(
                     spotColor = target.bevelColor,
                     isLeftHanded = isLeftHanded,
-                    knuckleLocked = knuckleNearCenterSpot
+                    knuckleLocked = knuckleNearCenterSpot,
+                    proximityCloseness = centerProximity,
+                    holdProgress = holdProgress,
+                    trackedKnucklePoint = anchorPoint
                 )
             }
             CaptureStage.HAND_ON_HANDLE_PICTURE -> {
@@ -2306,7 +2362,8 @@ private fun ThreePictureCaptureScreen(
                 hands = handState.hands,
                 isLeftHanded = isLeftHanded,
                 isTwoHandedBackhand = isTwoHandedBackhand,
-                singleHandColor = target.bevelColor
+                singleHandColor = target.bevelColor,
+                proximityCloseness = if (captureStage == CaptureStage.HAND_SPOT_CHECK) centerProximity else closenessToTarget
             )
         }
 
@@ -2362,7 +2419,8 @@ private fun ThreePictureCaptureScreen(
             val dominantLabel = if (isLeftHanded) "Left Hand" else "Right Hand"
             val statusText = if (captureStage == CaptureStage.HAND_SPOT_CHECK) {
                 if (handState.isHandVisible) {
-                    "$dominantLabel Base Knuckle • Center Spot"
+                    val pct = (centerProximity * 100f).roundToInt()
+                    "$dominantLabel • ${pct}% Docked"
                 } else {
                     "$dominantLabel Base Knuckle Guide"
                 }
@@ -2628,26 +2686,23 @@ private fun ThreePictureCaptureScreen(
 fun CenterHandKnuckleGuideOverlay(
     spotColor: Color,
     isLeftHanded: Boolean,
-    knuckleLocked: Boolean
+    knuckleLocked: Boolean,
+    proximityCloseness: Float = 0f,
+    holdProgress: Float = 0f,
+    trackedKnucklePoint: SmoothedPoint? = null
 ) {
-    val flashTransition = rememberInfiniteTransition(label = "baseKnuckleFlash")
-    val flashAlpha by flashTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1.0f,
+    val clampedProximity = proximityCloseness.coerceIn(0f, 1f)
+    val pulseDurationMs = (760 - (clampedProximity * 440)).roundToInt().coerceIn(280, 760)
+
+    val flashTransition = rememberInfiniteTransition(label = "baseKnuckleDockPulse")
+    val pulseWave by flashTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = pulseDurationMs, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "knuckleFlashAlpha"
-    )
-    val flashScale by flashTransition.animateFloat(
-        initialValue = 0.90f,
-        targetValue = 1.24f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "knuckleFlashScale"
+        label = "dockPulseWave"
     )
 
     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -2728,24 +2783,68 @@ fun CenterHandKnuckleGuideOverlay(
         )
 
         val activeColor = if (knuckleLocked) Color(0xFF00FF88) else spotColor
-        val effectiveAlpha = if (knuckleLocked) 1f else flashAlpha
-        val effectiveScale = if (knuckleLocked) 1.15f else flashScale
+        val centerOffset = Offset(cx, cy)
+
+        // Draw magnetic tether line when knuckle is tracked
+        if (trackedKnucklePoint != null) {
+            val liveOffset = Offset(trackedKnucklePoint.x * w, trackedKnucklePoint.y * h)
+            drawLine(
+                color = activeColor.copy(alpha = (0.28f + clampedProximity * 0.52f).coerceAtMost(0.85f)),
+                start = liveOffset,
+                end = centerOffset,
+                strokeWidth = (2f + clampedProximity * 3f).dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            )
+        }
+
+        // Pulsing proximity aura that grows bigger as closeness increases
+        val growthScale = 1f + (clampedProximity * 0.55f) + (pulseWave * (0.14f + clampedProximity * 0.35f))
+        val auraRadius = 30.dp.toPx() * growthScale
+        val ringRadius = 18.dp.toPx() * (1f + clampedProximity * 0.35f + pulseWave * 0.12f)
 
         drawCircle(
-            color = activeColor.copy(alpha = (0.34f * effectiveAlpha).coerceIn(0.1f, 0.65f)),
-            radius = 28.dp.toPx() * effectiveScale,
-            center = Offset(cx, cy)
+            color = activeColor.copy(alpha = (0.18f + clampedProximity * 0.30f + pulseWave * 0.12f).coerceAtMost(0.65f)),
+            radius = auraRadius,
+            center = centerOffset
         )
+
+        // Outer dock ring
         drawCircle(
-            color = activeColor.copy(alpha = effectiveAlpha),
-            radius = 15.dp.toPx() * effectiveScale,
-            center = Offset(cx, cy),
-            style = Stroke(width = 2.8.dp.toPx())
+            color = activeColor.copy(alpha = 0.9f),
+            radius = ringRadius,
+            center = centerOffset,
+            style = Stroke(width = (2.4f + clampedProximity * 1.4f).dp.toPx())
         )
-        drawCircle(
-            color = Color.White.copy(alpha = effectiveAlpha),
-            radius = 5.5.dp.toPx(),
-            center = Offset(cx, cy)
+
+        // Hold-to-lock progress arc around the center dock
+        if (holdProgress > 0f) {
+            val arcRadius = ringRadius + 7.dp.toPx()
+            drawArc(
+                color = Color(0xFF00FF88),
+                startAngle = -90f,
+                sweepAngle = holdProgress.coerceIn(0f, 1f) * 360f,
+                useCenter = false,
+                topLeft = Offset(cx - arcRadius, cy - arcRadius),
+                size = Size(arcRadius * 2f, arcRadius * 2f),
+                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+
+        // Crisp center reticle crosshairs instead of a plain solid dot
+        val armLen = 6.dp.toPx() * (1f + clampedProximity * 0.25f)
+        drawLine(
+            color = Color.White,
+            start = Offset(cx - armLen, cy),
+            end = Offset(cx + armLen, cy),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color.White,
+            start = Offset(cx, cy - armLen),
+            end = Offset(cx, cy + armLen),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round
         )
     }
 }
@@ -3059,16 +3158,20 @@ fun BaseKnuckleSpotOverlay(
     hands: List<TrackedHand>,
     isLeftHanded: Boolean,
     isTwoHandedBackhand: Boolean,
-    singleHandColor: Color
+    singleHandColor: Color,
+    proximityCloseness: Float = 0f
 ) {
     if (hands.isEmpty()) return
 
-    val pulseTransition = rememberInfiniteTransition(label = "liveKnucklePulse")
+    val clampedProximity = proximityCloseness.coerceIn(0f, 1f)
+    val pulseDurationMs = (620 - (clampedProximity * 340)).roundToInt().coerceIn(260, 620)
+
+    val pulseTransition = rememberInfiniteTransition(label = "liveKnuckleProximityPulse")
     val pulseScale by pulseTransition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.28f,
+        initialValue = 0.90f,
+        targetValue = 1.25f + (clampedProximity * 0.45f),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = pulseDurationMs, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "liveKnuckleScale"
@@ -3077,7 +3180,7 @@ fun BaseKnuckleSpotOverlay(
         initialValue = 0.45f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = pulseDurationMs, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "liveKnuckleAlpha"
@@ -3101,35 +3204,49 @@ fun BaseKnuckleSpotOverlay(
                 else -> SUPPORT_HAND_COLOR
             }
 
-            val scale = if (isAnchor) pulseScale else 1f
+            val scale = if (isAnchor) pulseScale * (1f + clampedProximity * 0.35f) else 1f
             val alpha = if (isAnchor) pulseAlpha else 0.9f
 
+            // Expanding proximity wave ring
             drawCircle(
-                color = spotColor.copy(alpha = (0.30f * alpha).coerceIn(0.1f, 0.6f)),
-                radius = 24.dp.toPx() * scale,
+                color = spotColor.copy(alpha = (0.24f + clampedProximity * 0.25f).coerceAtMost(0.55f)),
+                radius = 28.dp.toPx() * scale,
                 center = knucklePoint
             )
+
+            // Outer target ring around tracked base knuckle
             drawCircle(
                 color = spotColor.copy(alpha = alpha),
-                radius = 22.dp.toPx() * scale,
+                radius = 18.dp.toPx() * (1f + clampedProximity * 0.2f),
                 center = knucklePoint,
-                style = Stroke(width = 2.2.dp.toPx())
+                style = Stroke(width = 2.4.dp.toPx())
             )
+
+            // Inner core ring with cross-tick instead of a solid dot
             drawCircle(
-                color = spotColor.copy(alpha = alpha),
-                radius = 10.5.dp.toPx(),
+                color = Color(0xCC10181C),
+                radius = 8.dp.toPx(),
                 center = knucklePoint
             )
             drawCircle(
                 color = Color.White.copy(alpha = alpha),
-                radius = 10.5.dp.toPx(),
+                radius = 8.dp.toPx(),
                 center = knucklePoint,
                 style = Stroke(width = 2.dp.toPx())
             )
-            drawCircle(
-                color = Color.White,
-                radius = 3.5.dp.toPx(),
-                center = knucklePoint
+            drawLine(
+                color = spotColor,
+                start = Offset(knucklePoint.x - 4.dp.toPx(), knucklePoint.y),
+                end = Offset(knucklePoint.x + 4.dp.toPx(), knucklePoint.y),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = spotColor,
+                start = Offset(knucklePoint.x, knucklePoint.y - 4.dp.toPx()),
+                end = Offset(knucklePoint.x, knucklePoint.y + 4.dp.toPx()),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
             )
         }
     }
