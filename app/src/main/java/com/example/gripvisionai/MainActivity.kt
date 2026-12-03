@@ -95,7 +95,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
@@ -815,6 +815,7 @@ class GripHandTracker(
     }
 
     fun processFrame(imageProxy: ImageProxy) {
+        var rotatedBitmap: Bitmap? = null
         try {
             val wantCapture = captureNextFrame
             val wantLive = runLiveHandDetection
@@ -822,7 +823,7 @@ class GripHandTracker(
 
             val rawBitmap = imageProxyToBitmap(imageProxy) ?: return
             val rotation = imageProxy.imageInfo.rotationDegrees.toFloat()
-            val rotatedBitmap = if (rotation != 0f) {
+            rotatedBitmap = if (rotation != 0f) {
                 val matrix = Matrix().apply { postRotate(rotation) }
                 Bitmap.createBitmap(
                     rawBitmap,
@@ -833,19 +834,21 @@ class GripHandTracker(
                     matrix,
                     true
                 ).also {
-                    if (it != rawBitmap) rawBitmap.recycle()
+                    if (it != rawBitmap && !rawBitmap.isRecycled) rawBitmap.recycle()
                 }
             } else {
                 rawBitmap
             }
 
+            val frameForCapture = rotatedBitmap
             if (wantCapture) {
                 captureNextFrame = false
-                onFrameCaptured?.invoke(rotatedBitmap)
+                val snapCopy = frameForCapture.copy(Bitmap.Config.ARGB_8888, false)
+                onFrameCaptured?.invoke(snapCopy)
             }
 
             if (wantLive) {
-                val detected = detectHandsInBitmap(rotatedBitmap, maxHandsToTrack)
+                val detected = detectHandsInBitmap(frameForCapture, maxHandsToTrack)
                 if (detected.isNotEmpty()) {
                     val updatedSlots: MutableList<List<SmoothedPoint>> = mutableListOf()
                     val smoothedHands: List<TrackedHand> = detected.mapIndexed { idx: Int, hand: TrackedHand ->
@@ -864,6 +867,9 @@ class GripHandTracker(
             captureNextFrame = false
             e.printStackTrace()
         } finally {
+            if (rotatedBitmap != null && !rotatedBitmap.isRecycled) {
+                rotatedBitmap.recycle()
+            }
             imageProxy.close()
         }
     }
@@ -872,28 +878,36 @@ class GripHandTracker(
         val landmarker = handLandmarker ?: return emptyList()
         val candidates = buildDetectionCandidates(bitmap)
 
-        for (candidate in candidates) {
-            try {
-                val mpImage = BitmapImageBuilder(candidate).build()
-                val res = landmarker.detect(mpImage)
-                val rawHands = res.landmarks().take(maxHands.coerceIn(1, 2))
-                if (rawHands.isNotEmpty()) {
-                    val handednessLists: List<List<Category>> = res.handednesses()
-                    return rawHands.mapIndexed { idx, lmList ->
-                        val label = handednessLists.getOrNull(idx)?.firstOrNull()?.categoryName()?.lowercase()
-                        val isLeft = when {
-                            label == null -> null
-                            label.contains("left") -> true
-                            label.contains("right") -> false
-                            else -> null
+        try {
+            for (candidate in candidates) {
+                try {
+                    val mpImage = BitmapImageBuilder(candidate).build()
+                    val res = landmarker.detect(mpImage)
+                    val rawHands = res.landmarks().take(maxHands.coerceIn(1, 2))
+                    if (rawHands.isNotEmpty()) {
+                        val handednessLists: List<List<Category>> = res.handednesses()
+                        return rawHands.mapIndexed { idx, lmList ->
+                            val label = handednessLists.getOrNull(idx)?.firstOrNull()?.categoryName()?.lowercase()
+                            val isLeft = when {
+                                label == null -> null
+                                label.contains("left") -> true
+                                label.contains("right") -> false
+                                else -> null
+                            }
+                            TrackedHand(
+                                landmarks = lmList.map { lm -> SmoothedPoint(lm.x(), lm.y(), lm.z()) },
+                                isLeftDetected = isLeft
+                            )
                         }
-                        TrackedHand(
-                            landmarks = lmList.map { lm -> SmoothedPoint(lm.x(), lm.y(), lm.z()) },
-                            isLeftDetected = isLeft
-                        )
                     }
+                } catch (_: Exception) {
                 }
-            } catch (_: Exception) {
+            }
+        } finally {
+            for (candidate in candidates) {
+                if (candidate !== bitmap && !candidate.isRecycled) {
+                    candidate.recycle()
+                }
             }
         }
         return emptyList()
@@ -2017,6 +2031,7 @@ private fun ThreePictureCaptureScreen(
     var holdProgress by remember { mutableStateOf(0f) }
     var autoTriggeredForStage2 by remember { mutableStateOf(false) }
     var screenFlashAlpha by remember { mutableStateOf(0f) }
+    var lastHapticPulseMs by remember { mutableLongStateOf(0L) }
 
     val animatedFlashAlpha by animateFloatAsState(
         targetValue = screenFlashAlpha,
@@ -2109,7 +2124,6 @@ private fun ThreePictureCaptureScreen(
         estimateBevelFromNormalizedPoint(pt, isLeftHanded)
     }
 
-    // 0f = far away, 1f = right on the center spot
     val centerProximity: Float = remember(handState.isHandVisible, anchorPoint) {
         if (!handState.isHandVisible || anchorPoint == null) {
             0f
@@ -2124,15 +2138,19 @@ private fun ThreePictureCaptureScreen(
 
     val knuckleNearCenterSpot: Boolean = centerProximity >= 0.72f
 
-    // Haptic feedback when hand is detected or gets closer to the center spot
-    LaunchedEffect(captureStage, handState.isHandVisible, knuckleNearCenterSpot) {
-        if (captureStage == CaptureStage.HAND_SPOT_CHECK && handState.isHandVisible) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            triggerVibrationPulse(
-                context = context,
-                durationMs = if (knuckleNearCenterSpot) 55L else 25L,
-                amplitude = if (knuckleNearCenterSpot) 190 else 110
-            )
+    LaunchedEffect(captureStage, handState.isHandVisible, centerProximity, knuckleNearCenterSpot) {
+        if (captureStage == CaptureStage.HAND_SPOT_CHECK && handState.isHandVisible && centerProximity > 0.25f) {
+            val now = SystemClock.uptimeMillis()
+            val pulseIntervalMs = (520L - (centerProximity * 320L).toLong()).coerceIn(180L, 520L)
+            if (now - lastHapticPulseMs >= pulseIntervalMs) {
+                lastHapticPulseMs = now
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                triggerVibrationPulse(
+                    context = context,
+                    durationMs = if (knuckleNearCenterSpot) 50L else 24L,
+                    amplitude = (90 + centerProximity * 140).roundToInt().coerceIn(80, 240)
+                )
+            }
         }
     }
 
@@ -2746,11 +2764,11 @@ fun CenterHandKnuckleGuideOverlay(
                 val fPeakY = fingerTopY - peakLift
                 val fTipX = fBaseX + (stepX * 0.5f) + (dir * 3.dp.toPx())
 
-                quadraticTo(
+                quadraticBezierTo(
                     fBaseX + (stepX * 0.15f), fPeakY,
                     fTipX, fPeakY
                 )
-                quadraticTo(
+                quadraticBezierTo(
                     fBaseX + (stepX * 0.85f), fPeakY,
                     fBaseX + stepX, cy - 24.dp.toPx()
                 )
@@ -2785,7 +2803,6 @@ fun CenterHandKnuckleGuideOverlay(
         val activeColor = if (knuckleLocked) Color(0xFF00FF88) else spotColor
         val centerOffset = Offset(cx, cy)
 
-        // Draw magnetic tether line when knuckle is tracked
         if (trackedKnucklePoint != null) {
             val liveOffset = Offset(trackedKnucklePoint.x * w, trackedKnucklePoint.y * h)
             drawLine(
@@ -2797,7 +2814,6 @@ fun CenterHandKnuckleGuideOverlay(
             )
         }
 
-        // Pulsing proximity aura that grows bigger as closeness increases
         val growthScale = 1f + (clampedProximity * 0.55f) + (pulseWave * (0.14f + clampedProximity * 0.35f))
         val auraRadius = 30.dp.toPx() * growthScale
         val ringRadius = 18.dp.toPx() * (1f + clampedProximity * 0.35f + pulseWave * 0.12f)
@@ -2808,7 +2824,6 @@ fun CenterHandKnuckleGuideOverlay(
             center = centerOffset
         )
 
-        // Outer dock ring
         drawCircle(
             color = activeColor.copy(alpha = 0.9f),
             radius = ringRadius,
@@ -2816,7 +2831,6 @@ fun CenterHandKnuckleGuideOverlay(
             style = Stroke(width = (2.4f + clampedProximity * 1.4f).dp.toPx())
         )
 
-        // Hold-to-lock progress arc around the center dock
         if (holdProgress > 0f) {
             val arcRadius = ringRadius + 7.dp.toPx()
             drawArc(
@@ -2830,7 +2844,6 @@ fun CenterHandKnuckleGuideOverlay(
             )
         }
 
-        // Crisp center reticle crosshairs instead of a plain solid dot
         val armLen = 6.dp.toPx() * (1f + clampedProximity * 0.25f)
         drawLine(
             color = Color.White,
@@ -3207,14 +3220,12 @@ fun BaseKnuckleSpotOverlay(
             val scale = if (isAnchor) pulseScale * (1f + clampedProximity * 0.35f) else 1f
             val alpha = if (isAnchor) pulseAlpha else 0.9f
 
-            // Expanding proximity wave ring
             drawCircle(
                 color = spotColor.copy(alpha = (0.24f + clampedProximity * 0.25f).coerceAtMost(0.55f)),
                 radius = 28.dp.toPx() * scale,
                 center = knucklePoint
             )
 
-            // Outer target ring around tracked base knuckle
             drawCircle(
                 color = spotColor.copy(alpha = alpha),
                 radius = 18.dp.toPx() * (1f + clampedProximity * 0.2f),
@@ -3222,7 +3233,6 @@ fun BaseKnuckleSpotOverlay(
                 style = Stroke(width = 2.4.dp.toPx())
             )
 
-            // Inner core ring with cross-tick instead of a solid dot
             drawCircle(
                 color = Color(0xCC10181C),
                 radius = 8.dp.toPx(),
